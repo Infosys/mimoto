@@ -138,6 +138,47 @@ public final class MdocSelectiveDisclosureUtil {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(filteredBytes);
     }
 
+    // TEMP-DEBUG: remove before commit. Lists "namespace/element" for every issuer-signed item left in an mdoc.
+    public static List<String> debugElementIds(String mdoc) {
+        List<String> ids = new java.util.ArrayList<>();
+        try {
+            String trimmed = mdoc.trim();
+            boolean isStandardBase64 = trimmed.contains("+") || trimmed.contains("/") || trimmed.endsWith("=");
+            if (!(decodeRoot(decodeBase64(trimmed, isStandardBase64)) instanceof Map root)) {
+                ids.add("root is not a CBOR map");
+                return ids;
+            }
+            List<Map> issuerSignedMaps = new java.util.ArrayList<>();
+            if (getMapValue(root, DOCUMENTS) instanceof Array docs) {
+                for (DataItem doc : docs.getDataItems()) {
+                    if (doc instanceof Map docMap && getMapValue(docMap, ISSUER_SIGNED) instanceof Map issuerSigned) {
+                        issuerSignedMaps.add(issuerSigned);
+                    }
+                }
+            } else if (getMapValue(root, ISSUER_SIGNED) instanceof Map issuerSigned) {
+                issuerSignedMaps.add(issuerSigned);
+            } else {
+                issuerSignedMaps.add(root);
+            }
+            for (Map issuerSigned : issuerSignedMaps) {
+                if (!(getMapValue(issuerSigned, NAME_SPACES) instanceof Map nameSpaces)) {
+                    ids.add("<no nameSpaces>");
+                    continue;
+                }
+                for (DataItem nsKey : nameSpaces.getKeys()) {
+                    if (nsKey instanceof UnicodeString ns && nameSpaces.get(nsKey) instanceof Array items) {
+                        for (DataItem item : items.getDataItems()) {
+                            ids.add(ns.getString() + "/" + extractElementIdentifier(item));
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            ids.add("unreadable: " + e.getMessage());
+        }
+        return ids;
+    }
+
     /**
      * Reads the docType of an mdoc from its MSO (issuerAuth payload), falling back to a top-level
      * {@code docType} entry.

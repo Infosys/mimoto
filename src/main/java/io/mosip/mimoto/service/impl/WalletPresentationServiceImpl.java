@@ -244,6 +244,10 @@ public class WalletPresentationServiceImpl implements WalletPresentationService 
             credentialMap = buildDescriptorCredentialMap(selected, effectiveSelectedSdClaims, walletCredentialsById);
         }
 
+        // TEMP-DEBUG: remove before commit
+        credentialMap.forEach((queryId, creds) -> log.info("TEMP-DEBUG credentialMap queryId={} credentials={}",
+                queryId, creds.stream().map(c -> c.getCredentialId() + ":" + c.getFormat()).toList()));
+
         // Step 4: Construct unsigned VP tokens and sign them
         List<UnsignedVPToken> unsignedVPTokens = openID4VP.constructUnsignedVPToken(credentialMap);
         List<VPTokenSigningResult> signingResults = signVPTokens(unsignedVPTokens, walletId, base64Key);
@@ -321,6 +325,12 @@ public class WalletPresentationServiceImpl implements WalletPresentationService 
         for (DcqlCredentialSelection selection : selections) {
             String mapKey = resolveDcqlMapKey(selection, cache);
             CredentialQuery credentialQuery = queriesById.get(mapKey);
+            // TEMP-DEBUG: remove before commit
+            log.info("TEMP-DEBUG dcql selection mapKey={} selectedCredentialIds={} queryFound={} queryClaimPaths={} selectionSdClaims={}",
+                    mapKey, selection.getSelectedCredentialIds(), credentialQuery != null,
+                    credentialQuery == null || credentialQuery.getClaims() == null ? null
+                            : credentialQuery.getClaims().stream().map(ClaimsQuery::getPath).toList(),
+                    selection.getSelectedSdClaims());
             List<Credential> credentials = new ArrayList<>();
             for (String id : selection.getSelectedCredentialIds()) {
                 DecryptedCredentialDTO sessionDto = cache.get(id);
@@ -483,6 +493,11 @@ public class WalletPresentationServiceImpl implements WalletPresentationService 
             }
             List<String> selectedPaths = selectedSdClaims != null ? selectedSdClaims.get(dto.getId()) : null;
             String filteredMdoc = buildFilteredMdoc(dto.getId(), mdocString, selectedPaths);
+            // TEMP-DEBUG: remove before commit
+            log.info("TEMP-DEBUG mdoc credential={} selectedPaths={} elementsBeforeFilter={} elementsAfterFilter={}",
+                    dto.getId(), selectedPaths,
+                    MdocSelectiveDisclosureUtil.debugElementIds(mdocString),
+                    MdocSelectiveDisclosureUtil.debugElementIds(filteredMdoc));
             return new Credential(FormatType.MSO_MDOC, filteredMdoc, dto.getId());
         } else if (CredentialFormat.LDP_VC.getFormat().equalsIgnoreCase(vc.getFormat())) {
             // inji-openid4vp expects LDP credentials as a JSON object (Map), not a typed POJO.
